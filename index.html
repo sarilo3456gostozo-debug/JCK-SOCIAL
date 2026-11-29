@@ -1,1 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1769e0">
+  <title>JCK-SOCIAL</title>
+  <style>
+    :root{--blue:#1769e0;--bg:#f2f5fa;--ink:#182230;--muted:#667085;--card:#fff}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
+    header{background:var(--blue);color:#fff;padding:16px max(16px,calc((100% - 900px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:2}
+    header h1{font-size:22px;margin:0}
+    header span{font-size:13px;opacity:.9}
+    main{max-width:760px;margin:22px auto;padding:0 14px}
+    .card{background:var(--card);border-radius:14px;padding:17px;margin-bottom:16px;box-shadow:0 2px 12px #152b4d0d}
+    h2{font-size:18px;margin:0 0 12px}
+    input,textarea{width:100%;border:1px solid #d7deea;border-radius:9px;padding:12px;font:inherit;margin:6px 0 10px;background:#fff}
+    textarea{min-height:90px;resize:vertical}
+    button{border:0;border-radius:9px;background:var(--blue);color:#fff;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer}
+    button.secondary{background:#eaf1ff;color:var(--blue)}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .row .grow{flex:1}
+    .muted{color:var(--muted);font-size:13px}
+    .post{white-space:pre-wrap;line-height:1.5;margin:14px 0}
+    .post-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+    .post-name{font-weight:700}
+    .hidden{display:none!important}
+    #notice{padding:10px;border-radius:9px;background:#fff7df;color:#795600;margin-bottom:14px;font-size:14px}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
+    @media(max-width:480px){header h1{font-size:19px}main{margin:14px auto}.card{padding:14px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>💙 JCK-SOCIAL</h1>
+    <span>Conecte-se e compartilhe</span>
+  </header>
 
+  <main>
+    <div id="notice">Esta é uma versão demonstrativa. Os dados ficam salvos somente neste navegador e aparelho. Não use senha importante.</div>
+
+    <section class="card" id="auth">
+      <h2>Entrar no JCK-SOCIAL</h2>
+      <input id="name" type="text" maxlength="30" placeholder="Seu nome" autocomplete="name">
+      <input id="email" type="email" placeholder="Seu e-mail" autocomplete="email">
+      <button id="enter">Entrar / Criar perfil</button>
+      <p class="muted">Digite seu nome e e-mail para abrir um perfil demonstrativo.</p>
+    </section>
+
+    <section id="app" class="hidden">
+      <section class="card">
+        <div class="row">
+          <div class="grow">
+            <h2 id="welcome">Olá!</h2>
+            <div class="muted">Seu perfil no JCK-SOCIAL</div>
+          </div>
+          <button class="secondary" id="logout">Sair</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>O que você está pensando?</h2>
+        <textarea id="message" maxlength="500" placeholder="Compartilhe uma novidade..."></textarea>
+        <div class="row">
+          <span class="muted grow">Até 500 caracteres</span>
+          <button id="publish">Publicar</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Publicações</h2>
+        <div id="feed"></div>
+      </section>
+    </section>
+  </main>
+  <footer>JCK-SOCIAL • Feito para compartilhar bons momentos</footer>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const KEY = "jck_social_posts_v1";
+    const USER_KEY = "jck_social_user_v1";
+    let user = null;
+    let posts = [];
+
+    try { posts = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { posts = []; }
+
+    function savePosts() {
+      localStorage.setItem(KEY, JSON.stringify(posts));
+    }
+
+    function showApp() {
+      $("auth").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      $("welcome").textContent = "Olá, " + user.name + "!";
+      renderFeed();
+    }
+
+    function escapeHTML(value) {
+      return String(value).replace(/[&<>"']/g, c => ({
+        "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+      }[c]));
+    }
+
+    $("enter").addEventListener("click", () => {
+      const name = $("name").value.trim();
+      const email = $("email").value.trim();
+      if (!name || !email || !email.includes("@")) {
+        alert("Digite seu nome e um e-mail válido.");
+        return;
+      }
+      user = {name, email};
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+      showApp();
+    });
+
+    $("logout").addEventListener("click", () => {
+      user = null;
+      $("app").classList.add("hidden");
+      $("auth").classList.remove("hidden");
+    });
+
+    $("publish").addEventListener("click", () => {
+      const text = $("message").value.trim();
+      if (!text) {
+        alert("Escreva alguma coisa antes de publicar.");
+        return;
+      }
+      posts.unshift({
+        id: Date.now().toString(),
+        name: user.name,
+        email: user.email,
+        text,
+        date: new Date().toLocaleString("pt-BR"),
+        likes: []
+      });
+      savePosts();
+      $("message").value = "";
+      renderFeed();
+    });
+
+    function renderFeed() {
+      const feed = $("feed");
+      if (!posts.length) {
+        feed.innerHTML = '<p class="muted">Ainda não há publicações. Seja a primeira pessoa a postar!</p>';
+        return;
+      }
+      feed.innerHTML = posts.map(post => {
+        const liked = post.likes.includes(user.email);
+        return `
+          <article class="card" style="border:1px solid #edf0f5;box-shadow:none">
+            <div class="post-head">
+              <span class="post-name">${escapeHTML(post.name)}</span>
+              <span class="muted">${escapeHTML(post.date)}</span>
+            </div>
+            <div class="post">${escapeHTML(post.text)}</div>
+            <div class="row">
+              <button class="secondary" data-like="${escapeHTML(post.id)}">${liked ? "💙 Curtido" : "🤍 Curtir"} (${post.likes.length})</button>
+              ${post.email === user.email ? `<button class="secondary" data-delete="${escapeHTML(post.id)}">Excluir</button>` : ""}
+            </div>
+          </article>`;
+      }).join("");
+
+      feed.querySelectorAll("[data-like]").forEach(button => {
+        button.addEventListener("click", () => {
+          const post = posts.find(p => p.id === button.dataset.like);
+          if (!post) return;
+          post.likes = post.likes.includes(user.email)
+            ? post.likes.filter(email => email !== user.email)
+            : [...post.likes, user.email];
+          savePosts();
+          renderFeed();
+        });
+      });
+
+      feed.querySelectorAll("[data-delete]").forEach(button => {
+        button.addEventListener("click", () => {
+          posts = posts.filter(p => p.id !== button.dataset.delete);
+          savePosts();
+          renderFeed();
+        });
+      });
+    }
+
+    try {
+      const savedUser = JSON.parse(localStorage.getItem(USER_KEY) || "null");
+      if (savedUser && savedUser.name && savedUser.email) {
+        user = savedUser;
+        $("name").value = user.name;
+        $("email").value = user.email;
+        showApp();
+      }
+    } catch {}
+  </script>
+</body>
+</html>
